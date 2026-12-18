@@ -1,0 +1,68 @@
+{
+  "name": "@javen-yan/pi-provider-hub",
+  "version": "0.2.1",
+  "description": "Bilingual (ZH/EN) keyboard-first TUI overlay and optional zero-dependency Web UI hub for managing custom LLM providers, multi-source metadata enrichment, smart paste import, and live deep probes in pi-coding-agent",
+  "type": "module",
+  "license": "MIT",
+  "keywords": [
+    "pi-package",
+    "pi-coding-agent",
+    "provider-hub",
+    "providers",
+    "models",
+    "tui",
+    "web",
+    "i18n"
+  ],
+  "scripts": {
+    "test": "node --experimental-transform-types --test test/i18n.test.ts test/store-and-catalog.test.ts test/presets-and-probe.test.ts test/web-and-tui.test.ts"
+  },
+  "pi": {
+    "extensions": [
+      "./extensions/provider-hub.ts"
+    ],
+    "changelogPath": "./CHANGELOG.md"
+  },
+  "files": [
+    "extensions",
+    "src",
+    "README.md",
+    "README.zh-CN.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "*",
+    "@earendil-works/pi-tui": "*",
+    "@earendil-works/pi-ai": "*"
+  },
+  "peerDependenciesMeta": {
+    "@earendil-works/pi-coding-agent": {
+      "optional": true
+    },
+    "@earendil-works/pi-tui": {
+      "optional": true
+    },
+    "@earendil-works/pi-ai": {
+      "optional": true
+    }
+  },
+  "author": {
+    "name": "javen-yan",
+    "email": "2023335616@qq.com"
+  },
+  "homepage": "https://github.com/javen-yan/pi-provider-hub#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/javen-yan/pi-provider-hub.git"
+  },
+  "bugs": {
+    "url": "https://github.com/javen-yan/pi-provider-hub/issues"
+  }
+}
