@@ -1,5 +1,6 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import http from "node:http";
+import type { Socket } from "node:net";
 import { getActiveLang, getWebI18nBundle, resolveLang } from "../i18n.ts";
 import type { ProviderService } from "../service.ts";
 import { getCompatFieldsMeta } from "../tui-model.ts";
@@ -109,6 +110,7 @@ export class ProviderWebServer {
 	private server: http.Server | null = null;
 	private port = 0;
 	private readonly token = randomBytes(24).toString("hex");
+	private sockets = new Set<Socket>();
 
 	constructor(private service: ProviderService) {}
 
@@ -146,6 +148,12 @@ export class ProviderWebServer {
 					}
 				});
 			});
+			server.on("connection", (sock: Socket) => {
+				this.sockets.add(sock);
+				sock.on("close", () => {
+					this.sockets.delete(sock);
+				});
+			});
 			server.unref();
 			server.on("error", reject);
 			server.listen(0, "127.0.0.1", () => {
@@ -163,10 +171,29 @@ export class ProviderWebServer {
 		this.port = 0;
 		if (!srv) return;
 		await new Promise<void>((resolve) => {
-			try {
-				srv.close(() => resolve());
-			} catch {
+			let settled = false;
+			const done = () => {
+				if (settled) return;
+				settled = true;
+				clearTimeout(timer);
 				resolve();
+			};
+			const timer = setTimeout(done, 1000);
+			timer.unref();
+			try {
+				srv.close(() => done());
+				srv.closeIdleConnections?.();
+				srv.closeAllConnections?.();
+				for (const sock of this.sockets) {
+					try {
+						sock.destroy();
+					} catch {
+						// ignore socket destroy errors
+					}
+				}
+				this.sockets.clear();
+			} catch {
+				done();
 			}
 		});
 	}

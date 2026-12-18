@@ -17,6 +17,17 @@ interface AutocompleteItem {
 }
 
 const SUBCOMMANDS = ["add", "import", "list", "test", "sync", "use", "web", "lang"] as const;
+const GLOBAL_WEB_KEY = Symbol.for("@javen-yan/pi-provider-hub.webServer");
+
+function getActiveWebServer(): ProviderWebServer | undefined {
+	return (globalThis as Record<PropertyKey, unknown>)[GLOBAL_WEB_KEY] as ProviderWebServer | undefined;
+}
+
+function setActiveWebServer(srv?: ProviderWebServer): void {
+	const store = globalThis as Record<PropertyKey, unknown>;
+	if (srv) store[GLOBAL_WEB_KEY] = srv;
+	else delete store[GLOBAL_WEB_KEY];
+}
 
 function openBrowserUrl(url: string): void {
 	try {
@@ -34,7 +45,6 @@ function openBrowserUrl(url: string): void {
 
 export default function providerHubExtension(pi: any): void {
 	const service = new ProviderService();
-	let webServer: ProviderWebServer | undefined;
 	let cachedProviders: ProviderViewItem[] = [];
 
 	const refreshCache = async (): Promise<void> => {
@@ -51,16 +61,34 @@ export default function providerHubExtension(pi: any): void {
 	});
 
 	const stopWeb = async (ctx: any): Promise<void> => {
-		if (webServer) {
-			await webServer.stop();
-			webServer = undefined;
+		const active = getActiveWebServer();
+		if (!active || !active.isRunning()) {
+			setActiveWebServer(undefined);
+			ctx.ui?.notify?.(t("cli.webNotRunning"), "info");
+			return;
 		}
+		setActiveWebServer(undefined);
+		await active.stop();
 		ctx.ui?.notify?.(t("cli.webStopped"), "info");
 	};
 
 	const startWeb = async (ctx: any, noOpen: boolean): Promise<void> => {
-		if (!webServer) webServer = new ProviderWebServer(service);
-		const { url } = await webServer.start();
+		let active = getActiveWebServer();
+		if (active && !(active instanceof ProviderWebServer)) {
+			// Replace pre-/reload server instance so the reloaded Web UI serves fresh code
+			setActiveWebServer(undefined);
+			try {
+				await active.stop();
+			} catch {
+				// ignore stale server teardown errors
+			}
+			active = undefined;
+		}
+		if (!active) {
+			active = new ProviderWebServer(service);
+			setActiveWebServer(active);
+		}
+		const { url } = await active.start();
 		ctx.ui?.notify?.(t("cli.webStarted", { url }), "info");
 		const envNoOpen =
 			process.env.PI_PROVIDERS_WEB_NO_OPEN === "1" || process.env.PI_PROVIDER_HUB_WEB_NO_OPEN === "1";
@@ -370,7 +398,8 @@ export default function providerHubExtension(pi: any): void {
 			}
 			case "web": {
 				try {
-					if (parts[1]?.toLowerCase() === "stop") {
+					const webArg = parts[1]?.toLowerCase();
+					if (webArg === "stop" || webArg === "close") {
 						await stopWeb(ctx);
 					} else {
 						const noOpen = parts.slice(1).includes("--no-open");
@@ -426,9 +455,10 @@ export default function providerHubExtension(pi: any): void {
 	});
 
 	pi.on("session_shutdown", async () => {
-		if (webServer) {
-			await webServer.stop();
-			webServer = undefined;
+		const active = getActiveWebServer();
+		setActiveWebServer(undefined);
+		if (active) {
+			await active.stop();
 		}
 	});
 }

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
+import http from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -202,6 +203,39 @@ test("ProviderWebServer serves clean self-contained HTML, validates CSRF/JSON/UR
 		assert.equal(defApplyJson.applied, false);
 		assert.ok(defApplyJson.applyError);
 	} finally {
+		await server.stop();
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+test("ProviderWebServer.stop immediately closes open HTTP keep-alive connections and refuses new requests", async () => {
+	const dir = makeTempDir();
+	const service = new ProviderService({ configDir: dir });
+	const server = new ProviderWebServer(service);
+	const agent = new http.Agent({ keepAlive: true, maxSockets: 2 });
+
+	try {
+		const { url } = await server.start();
+		assert.equal(server.isRunning(), true);
+
+		// Open a persistent HTTP/1.1 keep-alive connection like a browser tab
+		await new Promise<void>((resolve, reject) => {
+			const req = http.get(`${url}api/state`, { agent }, (res) => {
+				res.resume();
+				res.on("end", () => resolve());
+			});
+			req.on("error", reject);
+		});
+
+		const t0 = Date.now();
+		await server.stop();
+		const elapsedMs = Date.now() - t0;
+
+		assert.equal(server.isRunning(), false);
+		assert.ok(elapsedMs < 500, `Expected stop() to close keep-alive sockets quickly, took ${elapsedMs}ms`);
+		await assert.rejects(() => fetch(`${url}api/state`));
+	} finally {
+		agent.destroy();
 		await server.stop();
 		rmSync(dir, { recursive: true, force: true });
 	}
